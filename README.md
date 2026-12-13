@@ -14,7 +14,6 @@ Inspired by UniCalculator's feature set; the code is written from scratch.
   <img src="docs/screens/convert.png" alt="Converting metres to feet" width="200">
 </p>
 
-These are previews drawn from the app's own screen code with a simplified layout, not captures from a phone.
 
 ## Keys
 Tap for the main symbol, swipe toward a small label for the other one. Labels in the bottom
