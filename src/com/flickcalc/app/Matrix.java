@@ -1,9 +1,15 @@
 package com.flickcalc.app;
 
+import java.math.BigDecimal;
+
 /** Immutable matrix of complex numbers and the linear algebra on it. */
 public final class Matrix {
     static final int MAX = 8;
-    private static final double TOLERANCE = 1e-13;
+    /**
+     * A subtraction in elimination counts as zero when what is left is this small next to the
+     * numbers that were subtracted. Values from √, sin and so on are good to about 15 digits.
+     */
+    private static final BigDecimal CANCELLED = new BigDecimal("1E-13");
 
     final int rows, cols;
     private final Num[][] m;
@@ -96,55 +102,106 @@ public final class Matrix {
         return s;
     }
 
-    private static int pivotRow(Num[][] d, int column, int from) {
-        int best = from;
-        for (int r = from + 1; r < d.length; r++) {
-            if (d[r][column].size() > d[best][column].size()) best = r;
+    /** Cheap size of a value that stays exact at any exponent. */
+    private static BigDecimal magnitude(Num v) { return v.re.abs().max(v.im.abs()); }
+
+    /**
+     * Gaussian elimination state. For each entry it remembers the largest numbers that went into
+     * it, so rounding dust can be told from a value that is merely small next to other entries.
+     */
+    private static final class Work {
+        final Num[][] d;
+        private final BigDecimal[][] from;
+        private final BigDecimal[] rowScale;
+
+        Work(Num[][] data, int pivotColumns) {
+            d = data;
+            from = new BigDecimal[d.length][];
+            rowScale = new BigDecimal[d.length];
+            for (int r = 0; r < d.length; r++) {
+                from[r] = new BigDecimal[d[r].length];
+                rowScale[r] = BigDecimal.ZERO;
+                for (int c = 0; c < d[r].length; c++) {
+                    from[r][c] = magnitude(d[r][c]);
+                    if (c < pivotColumns) rowScale[r] = rowScale[r].max(from[r][c]);
+                }
+            }
         }
-        return best;
+
+        /** Scaled partial pivoting: the entry largest compared with its own row. -1 if all zero. */
+        int pivot(int column, int start) {
+            int best = -1;
+            for (int r = start; r < d.length; r++) {
+                if (d[r][column].isZero()) continue;
+                if (best < 0 || magnitude(d[r][column]).multiply(rowScale[best], Num.MC)
+                        .compareTo(magnitude(d[best][column]).multiply(rowScale[r], Num.MC)) > 0) {
+                    best = r;
+                }
+            }
+            return best;
+        }
+
+        void swap(int a, int b) {
+            Num[] t = d[a]; d[a] = d[b]; d[b] = t;
+            BigDecimal[] u = from[a]; from[a] = from[b]; from[b] = u;
+            BigDecimal v = rowScale[a]; rowScale[a] = rowScale[b]; rowScale[b] = v;
+        }
+
+        void divideRow(int r, Num by) {
+            BigDecimal size = magnitude(by);
+            for (int k = 0; k < d[r].length; k++) {
+                d[r][k] = d[r][k].divide(by);
+                from[r][k] = from[r][k].divide(size, Num.MC);
+            }
+            rowScale[r] = rowScale[r].divide(size, Num.MC);
+        }
+
+        /** Takes f times row "source" from row "target", which clears the given column. */
+        void eliminate(int target, int source, Num f, int column) {
+            if (f.isZero()) return;
+            BigDecimal size = magnitude(f);
+            for (int k = 0; k < d[target].length; k++) {
+                if (d[source][k].isZero()) continue;
+                Num product = f.multiply(d[source][k]);
+                Num left = d[target][k].subtract(product);
+                BigDecimal before = from[target][k].max(size.multiply(from[source][k], Num.MC));
+                from[target][k] = before;
+                d[target][k] = magnitude(left).compareTo(before.multiply(CANCELLED, Num.MC)) <= 0
+                        ? Num.ZERO : left;
+            }
+            d[target][column] = Num.ZERO;
+        }
     }
 
     Num determinant() {
         square();
-        Num[][] d = copy();
+        Work w = new Work(copy(), cols);
         Num det = Num.ONE;
-        double zero = largest() * TOLERANCE;
         for (int c = 0; c < cols; c++) {
-            int p = pivotRow(d, c, c);
-            if (d[p][c].size() <= zero) return Num.ZERO;
+            int p = w.pivot(c, c);
+            if (p < 0) return Num.ZERO;
             if (p != c) {
-                Num[] t = d[p];
-                d[p] = d[c];
-                d[c] = t;
+                w.swap(p, c);
                 det = det.negate();
             }
-            det = det.multiply(d[c][c]);
+            det = det.multiply(w.d[c][c]);
             for (int r = c + 1; r < rows; r++) {
-                Num f = d[r][c].divide(d[c][c]);
-                for (int k = c; k < cols; k++) d[r][k] = d[r][k].subtract(f.multiply(d[c][k]));
+                w.eliminate(r, c, w.d[r][c].divide(w.d[c][c]), c);
             }
         }
         return tidy(det);
     }
 
-    /** Reduces d in place, pivoting only in the first limit columns. Returns the rank. */
-    private static int reduce(Num[][] d, int limit, double zero) {
+    /** Reduces in place, pivoting only in the first limit columns. Returns the rank. */
+    private static int reduce(Work w, int limit) {
         int row = 0;
-        for (int c = 0; c < limit && row < d.length; c++) {
-            int p = pivotRow(d, c, row);
-            if (d[p][c].size() <= zero) {
-                for (int r = row; r < d.length; r++) d[r][c] = Num.ZERO;
-                continue;
-            }
-            Num[] t = d[p];
-            d[p] = d[row];
-            d[row] = t;
-            Num pivot = d[row][c];
-            for (int k = 0; k < d[row].length; k++) d[row][k] = d[row][k].divide(pivot);
-            for (int r = 0; r < d.length; r++) {
-                if (r == row) continue;
-                Num f = d[r][c];
-                for (int k = 0; k < d[r].length; k++) d[r][k] = d[r][k].subtract(f.multiply(d[row][k]));
+        for (int c = 0; c < limit && row < w.d.length; c++) {
+            int p = w.pivot(c, row);
+            if (p < 0) continue;
+            w.swap(p, row);
+            w.divideRow(row, w.d[row][c]);
+            for (int r = 0; r < w.d.length; r++) {
+                if (r != row) w.eliminate(r, row, w.d[r][c], c);
             }
             row++;
         }
@@ -157,21 +214,21 @@ public final class Matrix {
         return Num.of(v.re.round(mc), v.im.round(mc));
     }
 
-    private static Matrix tidy(Num[][] d, double zero) {
+    private static Matrix tidy(Num[][] d) {
         for (Num[] r : d) {
-            for (int c = 0; c < r.length; c++) r[c] = r[c].size() <= zero ? Num.ZERO : tidy(r[c]);
+            for (int c = 0; c < r.length; c++) r[c] = tidy(r[c]);
         }
         return new Matrix(d);
     }
 
     Matrix rref() {
-        Num[][] d = copy();
-        reduce(d, cols, largest() * TOLERANCE);
-        return tidy(d, 1e-25);
+        Work w = new Work(copy(), cols);
+        reduce(w, cols);
+        return tidy(w.d);
     }
 
     int rank() {
-        return reduce(copy(), cols, largest() * TOLERANCE);
+        return reduce(new Work(copy(), cols), cols);
     }
 
     private Num[][] augmented(Matrix right) {
@@ -188,13 +245,13 @@ public final class Matrix {
         square();
         if (b.rows == 1 && b.cols == rows) b = b.transpose();
         if (b.rows != rows) throw new CalcException("Matrix sizes don't match");
-        Num[][] d = augmented(b);
-        if (reduce(d, cols, largest() * TOLERANCE) < rows) {
+        Work w = new Work(augmented(b), cols);
+        if (reduce(w, cols) < rows) {
             throw new CalcException("Matrix is singular (no unique answer)");
         }
         Num[][] x = new Num[rows][b.cols];
-        for (int r = 0; r < rows; r++) System.arraycopy(d[r], cols, x[r], 0, b.cols);
-        return tidy(x, 1e-28);
+        for (int r = 0; r < rows; r++) System.arraycopy(w.d[r], cols, x[r], 0, b.cols);
+        return tidy(x);
     }
 
     Matrix inverse() {
@@ -240,19 +297,36 @@ public final class Matrix {
         return rows == 1 ? result.transpose() : result;
     }
 
+    /** All zero below, or all zero above, the diagonal. */
+    private boolean triangular() {
+        boolean upper = true, lower = true;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (r > c && !m[r][c].isZero()) upper = false;
+                if (r < c && !m[r][c].isZero()) lower = false;
+            }
+        }
+        return upper || lower;
+    }
+
     /** Eigenvalues as a column, largest real part first. */
     Matrix eigenvalues() {
         square();
         int n = rows;
         Num[] values = new Num[n];
-        if (n == 1) {
-            values[0] = m[0][0];
+        if (triangular()) {
+            for (int i = 0; i < n; i++) values[i] = m[i][i];
         } else if (n == 2) {
             Num t = trace();
             Num det = m[0][0].multiply(m[1][1]).subtract(m[0][1].multiply(m[1][0]));
             Num root = t.multiply(t).subtract(det.multiply(Num.of(4))).sqrt();
             values[0] = t.add(root).divide(Num.of(2));
             values[1] = t.subtract(root).divide(Num.of(2));
+            // Subtracting two nearly equal numbers loses the small root; det ÷ big root keeps it.
+            int big = values[0].size() >= values[1].size() ? 0 : 1;
+            if (values[1 - big].size() < values[big].size() / 1000) {
+                values[1 - big] = det.divide(values[big]);
+            }
         } else {
             Num.Cx[] found = qr();
             double dust = largest() * 1e-11;
@@ -262,6 +336,12 @@ public final class Matrix {
                 double im = Math.abs(found[i].i) <= dust ? 0 : found[i].i;
                 Num v = Num.complex(re, im);
                 values[i] = Num.of(v.re.round(mc), v.im.round(mc));
+            }
+            // Better to say so than to show 0 for a value lost to rounding.
+            for (Num v : values) {
+                if (v.isZero() && !determinant().isZero()) {
+                    throw new CalcException("Scales differ too much for eig");
+                }
             }
         }
         java.util.Arrays.sort(values, new java.util.Comparator<Num>() {

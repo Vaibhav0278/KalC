@@ -132,6 +132,54 @@ public class Tests {
         c("identity(2)", "[1,0;0,1]");
         c("dot([1,2,3],[4,5,6])", "32");
         c("cross([1,0,0],[0,1,0])", "[0,0,1]");
+        c("rank([1,i;i,−1])", "1");
+        c("det([1E20,i;i,1E-10])", "10000000001");
+        // a calculation can be abandoned, and time is counted from its start
+        Engine.Env stopped = env();
+        stopped.cancel();
+        eq("cancelled", "!Cancelled", calc("1+1", stopped));
+        final Engine.Env busy = new Engine.Env(60000);
+        new Thread() {
+            @Override public void run() {
+                try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+                busy.cancel();
+            }
+        }.start();
+        long began = System.currentTimeMillis();
+        eq("cancel while running", "!Cancelled",
+                calc("Σ(Σ(x^0.5,1,100000),1,100000)", busy));
+        eq("cancel is prompt", "true", "" + (System.currentTimeMillis() - began < 5000));
+        Engine.Env queued = new Engine.Env(200);
+        try { Thread.sleep(300); } catch (InterruptedException ignored) {}
+        eq("waiting in a queue costs no time", "2", calc("1+1", queued));
+        // size limits
+        StringBuilder big = new StringBuilder("1");
+        while (big.length() < 200000) big.append("+1");
+        eq("huge input", "!Expression too large", calc(big.toString(), env()));
+        String nine = "1,1,1,1,1,1,1,1,1";
+        c("[" + nine + "]", "!Matrices go up to 8×8");
+        c("[" + nine.replace(',', ';') + "]", "!Matrices go up to 8×8");
+        c("sin(" + nine + ")", "!Too many values");
+        String row = "1,2,3,4,5,6,7,8";
+        eq("8x8 still parses", "8×8 ok", calc("rank([" + (row + ";").repeat(7) + row + "])",
+                env()).equals("1") ? "8×8 ok" : "no");
+        // entries of very different sizes
+        c("det([1E20,0;0,1E-10])", "10000000000");
+        c("inv([1E20,0;0,1E-10])", "[1E-20,0;0,10000000000]");
+        c("rank([1E20,0;0,1E-10])", "2");
+        c("inv([1E30,0;0,1])", "[1E-30,0;0,1]");
+        c("solve([1E20,0;0,1E-10],[1E20;1E-10])", "[1;1]");
+        c("rref([1E20,0;0,1E-10])", "[1,0;0,1]");
+        c("det([1E20,1E20;1,2])", "100000000000000000000");
+        c("det([1E-20,1;1,1])", "-1");
+        c("eig([1E20,0;0,1E-10])", "[100000000000000000000;1E-10]");
+        c("eig([1E20,0,0;0,1,0;0,0,1E-10])", "[100000000000000000000;1;1E-10]");
+        c("eig([1E20,1;1,1E-10])", "[100000000000000000000;9.999999999E-11]");
+        // rounding dust still counts as zero
+        c("det([1,2,3;4,5,6;7,8,9])", "0");
+        c("rank([1÷3,2÷3;1,2])", "1");
+        c("det([√(2),2;1,√(2)])", "0");
+        c("rank([1E20,2E20;1,2])", "1");
         c("inv([1,2;2,4])", "!Matrix is singular (no unique answer)");
         c("A+1", "!Can't add a number to a matrix");
         c("A×C", "!Can't multiply 2×2 by 3×3");

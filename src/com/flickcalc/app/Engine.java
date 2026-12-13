@@ -11,15 +11,29 @@ public final class Engine {
         public Object ans = Num.ZERO;
         /** A to D; null where undefined. */
         public final Matrix[] matrices = new Matrix[4];
-        final long deadline;
+        /** Time allowed, counted from when the calculation starts. */
+        private final long allowed;
+        long deadline;
+        private volatile boolean cancelled;
         Num x;
         private int ticks;
 
         public Env(long millis) {
-            deadline = System.nanoTime() + millis * 1000000L;
+            allowed = millis * 1000000L;
+            deadline = System.nanoTime() + allowed;
+        }
+
+        /** Safe to call from another thread; the calculation gives up at its next check. */
+        public void cancel() { cancelled = true; }
+
+        void start() {
+            if (cancelled) throw new CalcException("Cancelled");
+            deadline = System.nanoTime() + allowed;
         }
 
         void tick(int cost) {
+            // Checked on every call, so that code which steps around a bad point can't carry on.
+            if (cancelled) throw new CalcException("Cancelled");
             ticks += cost;
             if (ticks > 64) {
                 ticks = 0;
@@ -31,6 +45,7 @@ public final class Engine {
     private Engine() {}
 
     public static Object evaluate(String text, Env env) {
+        env.start();
         Node n = Parser.parse(text);
         env.x = null;
         try {

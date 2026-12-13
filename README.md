@@ -15,6 +15,12 @@ Inspired by UniCalculator's feature set; the code is written from scratch.
 </p>
 
 
+## Limits
+An expression can be up to 10,000 characters. Matrix elimination treats a difference as zero
+when two numbers agree to 13 digits, which absorbs rounding from √, sin and similar. `eig` on a
+non-triangular matrix of 3×3 or larger works to about 15 digits, and says so when the sizes of
+the entries differ too much.
+
 ## Keys
 Tap for the main symbol, swipe toward a small label for the other one. Labels in the bottom
 corners are left and right flicks. Hold a key to preview its choices.
@@ -45,6 +51,24 @@ Set A to D with the chips, then `A×B`, `det(A)`, `inv(A)`, `Aᵀ`, `rref(A)`, `
 ## Build
     sudo apt install default-jdk aapt android-sdk-platform-23 dalvik-exchange zipalign apksigner zip
     ./build.sh
+
+No Gradle or Android Studio is needed. These are the versions used, all from Ubuntu 24.04:
+
+| Package | Version | Provides |
+|---|---|---|
+| `default-jdk` | OpenJDK 21 | `javac`, `keytool` |
+| `aapt` | 14~beta1 | `aapt2` |
+| `android-sdk-platform-23` | 6.0.1 | `android.jar` |
+| `dalvik-exchange` | 10.0.0 | the dex compiler |
+| `zipalign` | 10.0.0 | |
+| `apksigner` | 31.0.2 | |
+
+The app compiles against API 23 because that is what Ubuntu packages, and targets API 35.
+Newer APIs, such as vibration effects, are reached through reflection. Set `ANDROID_JAR` to use a
+different `android.jar`.
+
+GitHub Actions runs the tests and builds an APK on every push. That APK is signed with a
+throwaway key, so it cannot update an installed copy.
 
 The first build creates `debug.keystore` (password `android`) to sign the APK. It is left out of
 this repository. Android only installs an update over an app signed with the same key, so keep

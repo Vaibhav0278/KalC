@@ -14,6 +14,12 @@ final class Parser {
         "nCr", "nPr", "d/dx", "∫", "Σ", "Π", "√", "∛"
     };
     private static final int MAX_DEPTH = 150;
+    /**
+     * Room for a saved 8×8 matrix of long complex values. Every node needs at least one
+     * character (implied × aside), so this bounds the size of the tree too.
+     */
+    static final int MAX_LENGTH = 10000;
+    private static final int MAX_ARGUMENTS = 8;
 
     private final String s;
     private int pos, depth;
@@ -21,6 +27,7 @@ final class Parser {
     private Parser(String s) { this.s = s; }
 
     static Node parse(String text) {
+        if (text.length() > MAX_LENGTH) throw new CalcException("Expression too large");
         Parser p = new Parser(text);
         p.skip();
         if (p.pos >= p.s.length()) throw new CalcException("Empty");
@@ -154,6 +161,7 @@ final class Parser {
         deeper();
         List<Node> args = new ArrayList<>();
         do {
+            if (args.size() == MAX_ARGUMENTS) throw new CalcException("Too many values");
             args.add(sum());
         } while (eat(","));
         eat(")");
@@ -166,6 +174,9 @@ final class Parser {
         List<Node> rows = new ArrayList<>();
         List<Node> row = new ArrayList<>();
         while (true) {
+            if (row.size() == Matrix.MAX || rows.size() == Matrix.MAX) {
+                throw new CalcException("Matrices go up to 8×8");
+            }
             row.add(sum());
             if (eat(",")) continue;
             rows.add(new Node("row", row.toArray(new Node[0])));

@@ -11,6 +11,8 @@ import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -35,6 +37,12 @@ import org.json.JSONObject;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class MainActivity extends Activity implements FlickKey.Listener {
 
@@ -43,6 +51,10 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final float[] FLICK_DISTANCE = {14, 21, 30};
     private static final long PREVIEW_MILLIS = 200, EQUALS_MILLIS = 4000;
+    /** Typing pause before the preview is worked out. */
+    private static final long PREVIEW_DELAY = 80;
+    /** "=" waits this long on the screen thread, so quick answers appear at once. */
+    private static final long QUICK_MILLIS = 60;
     private static final String[] TOOLS = {"BMI", "Discount", "Unit price"};
     private static final String[][] TOOL_FIELDS = {
         {"Weight (kg)", "Height (cm)"},
@@ -75,6 +87,19 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
     private Object shown;          // what the result area holds after "="
     private String resultText = "", copyable = "";
     private final Matrix[] matrices = new Matrix[4];
+
+    // calculations run here, one at a time, so that typing never waits for them
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+            new java.util.concurrent.ThreadFactory() {
+                @Override public Thread newThread(Runnable r) {
+                    // As much stack as deeply nested expressions had on the screen thread.
+                    return new Thread(null, r, "calculator", 8L << 20);
+                }
+            });
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Engine.Env running;    // the newest calculation, so that it can be abandoned
+    private int generation;        // a result is only shown if nothing newer was asked for
+    private Runnable waiting;      // preview not yet started
 
     // matrix editor
     private int editing = -1, editRows, editCols, cell;
@@ -173,6 +198,13 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
     }
 
     @Override
+    protected void onDestroy() {
+        abandon();
+        worker.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (editing >= 0) closeEditor();
@@ -249,6 +281,7 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
             tabs[i].setBackground(selected ? rounded(palette.function, 12) : null);
         }
         tabBar.setVisibility(editing >= 0 ? View.GONE : View.VISIBLE);
+        abandon();   // the views a pending result would go to are about to be replaced
         display.removeAllViews();
         keypadHolder.removeAllViews();
         expression = null;
@@ -863,32 +896,114 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
         return env;
     }
 
+    /** Forgets any calculation still going on; its result will not be shown. */
+    private void abandon() {
+        generation++;
+        if (running != null) running.cancel();
+        running = null;
+        if (waiting != null) main.removeCallbacks(waiting);
+        waiting = null;
+    }
+
+    private interface Done {
+        /** value is null when message says why there is none. */
+        void with(Object value, String message);
+    }
+
+    /**
+     * Works out the text on the worker thread and hands the answer to done on the screen thread,
+     * unless something newer has been asked for by then.
+     */
+    private void calculate(final String text, long millis, long quick, final Done done) {
+        final Engine.Env env = environment(millis);
+        final int asked = generation;
+        running = env;
+        final FutureTask<Object> task = new FutureTask<>(new java.util.concurrent.Callable<Object>() {
+            @Override public Object call() {
+                return Engine.evaluate(text, env);
+            }
+        });
+        final Runnable deliver = new Runnable() {
+            @Override public void run() {
+                if (asked != generation) return;
+                running = null;
+                try {
+                    done.with(task.get(), null);
+                } catch (ExecutionException e) {
+                    Throwable cause = e.getCause();
+                    done.with(null, cause instanceof CalcException ? cause.getMessage()
+                            : "Can't work that out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        final boolean[] inline = {quick > 0};   // true: delivered here, not posted
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                task.run();
+                synchronized (inline) {
+                    if (!inline[0]) main.post(deliver);
+                }
+            }
+        });
+        if (quick <= 0) return;
+        try {
+            task.get(quick, TimeUnit.MILLISECONDS);
+        } catch (ExecutionException e) {
+            // reported by deliver
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (TimeoutException e) {
+            synchronized (inline) {
+                inline[0] = false;
+                if (!task.isDone()) {
+                    showWorking();
+                    return;
+                }
+            }
+        }
+        deliver.run();
+    }
+
+    private void showWorking() {
+        showResult(null, false);
+        preview.setText("Working…");
+    }
+
     private void equalsPressed() {
         if (expressionText.isEmpty()) return;
-        try {
-            Object value = Engine.evaluate(exact(expressionText), environment(EQUALS_MILLIS));
-            String typed = expressionText;
-            shown = value;
-            if (value instanceof Num) {
-                Num n = (Num) value;
-                // Brackets keep "2i" or "3+4i" together when an operator follows.
-                String result = n.isReal() ? n.text(15) : "(" + n.text(15) + ")";
-                ans = n;
-                resultText = result;
-                justEvaluated = true;
-                setExpression(result, result.length());
-                if (polar && !n.isReal()) showResult(n, true);
-                else showResult(null, true);
-                if (!typed.equals(result)) addHistory(typed, result, "n");
-            } else {
-                if (value instanceof Matrix) ans = value;
-                resultText = "";
-                justEvaluated = true;
-                showResult(value, true);
-                addHistory(typed, value.toString(), value instanceof Matrix ? "m" : "f");
+        abandon();
+        final String typed = expressionText;
+        calculate(exact(typed), EQUALS_MILLIS, QUICK_MILLIS, new Done() {
+            @Override public void with(Object value, String message) {
+                if (value == null) showError(message);
+                else finish(typed, value);
             }
-        } catch (CalcException e) {
-            showError(e.getMessage());
+        });
+    }
+
+    private void finish(String typed, Object value) {
+        shown = value;
+        if (value instanceof Num) {
+            Num n = (Num) value;
+            // Brackets keep "2i" or "3+4i" together when an operator follows.
+            String result = n.isReal() ? n.text(15) : "(" + n.text(15) + ")";
+            ans = n;
+            resultText = result;
+            justEvaluated = true;
+            setExpression(result, result.length());
+            abandon();   // setting the text asked for a preview, which would cover the answer
+            shown = value;
+            if (polar && !n.isReal()) showResult(n, true);
+            else showResult(null, true);
+            if (!typed.equals(result)) addHistory(typed, result, "n");
+        } else {
+            if (value instanceof Matrix) ans = value;
+            resultText = "";
+            justEvaluated = true;
+            showResult(value, true);
+            addHistory(typed, value.toString(), value instanceof Matrix ? "m" : "f");
         }
     }
 
@@ -897,22 +1012,34 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
         String help = Editor.hint(expressionText, expression == null ? expressionText.length()
                 : Math.max(0, expression.getSelectionEnd()));
         hint.setText(help);
+        abandon();
         shown = null;
-        Object result = null;
-        if (!expressionText.isEmpty()) {
-            try {
-                result = Engine.evaluate(exact(expressionText), environment(PREVIEW_MILLIS));
-                if (result instanceof Num) {
-                    Num n = (Num) result;
-                    boolean same = expressionText.equals(n.text(15))
-                            || expressionText.equals("(" + n.text(15) + ")");
-                    if (same && !(polar && !n.isReal())) result = null;
-                }
-            } catch (CalcException e) {
-                result = null;   // half typed; say nothing until "=" is pressed
-            }
+        if (expressionText.isEmpty()) {
+            showResult(null, false);
+            return;
         }
-        showResult(result, false);
+        // Until the new answer is ready, the last one stays on screen.
+        final String typed = expressionText;
+        saveAs.setVisibility(View.GONE);
+        preview.setTextColor(palette.muted);
+        waiting = new Runnable() {
+            @Override public void run() {
+                waiting = null;
+                calculate(exact(typed), PREVIEW_MILLIS, 0, new Done() {
+                    @Override public void with(Object result, String message) {
+                        // Half typed: say nothing until "=" is pressed.
+                        if (result instanceof Num) {
+                            Num n = (Num) result;
+                            boolean same = typed.equals(n.text(15))
+                                    || typed.equals("(" + n.text(15) + ")");
+                            if (same && !(polar && !n.isReal())) result = null;
+                        }
+                        showResult(result, false);
+                    }
+                });
+            }
+        };
+        main.postDelayed(waiting, PREVIEW_DELAY);
     }
 
     private void converterKey(String token) {

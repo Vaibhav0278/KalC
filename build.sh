@@ -16,7 +16,7 @@ java -cp "$OUT/test" Tests
 
 aapt2 compile --dir res -o "$OUT/res.zip"
 aapt2 link -I "$JAR" --manifest AndroidManifest.xml --java "$OUT/gen" \
-    --min-sdk-version 26 --target-sdk-version 35 --version-code 4 --version-name 2.2 \
+    --min-sdk-version 26 --target-sdk-version 35 --version-code 5 --version-name 2.3 \
     -o "$OUT/unsigned.apk" "$OUT/res.zip"
 
 # Java 8 bytecode, and no lambdas: dx cannot translate them.
