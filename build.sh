@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds CalC.apk without Gradle.
+# Builds KalC.apk without Gradle.
 # Ubuntu/Debian: apt install default-jdk aapt android-sdk-platform-23 dalvik-exchange zipalign apksigner zip
 set -eu
 cd "$(dirname "$0")"
@@ -16,7 +16,7 @@ java -cp "$OUT/test" Tests
 
 aapt2 compile --dir res -o "$OUT/res.zip"
 aapt2 link -I "$JAR" --manifest AndroidManifest.xml --java "$OUT/gen" \
-    --min-sdk-version 26 --target-sdk-version 35 --version-code 5 --version-name 2.3 \
+    --min-sdk-version 26 --target-sdk-version 35 --version-code 6 --version-name 2.4 \
     -o "$OUT/unsigned.apk" "$OUT/res.zip"
 
 # Java 8 bytecode, and no lambdas: dx cannot translate them.
@@ -28,7 +28,7 @@ dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/cla
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android \
     -keypass android -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=CalC Debug"
-apksigner sign --ks debug.keystore --ks-pass pass:android --out CalC.apk "$OUT/aligned.apk"
-apksigner verify CalC.apk
-echo "Built CalC.apk"
+    -dname "CN=KalC Debug"
+apksigner sign --ks debug.keystore --ks-pass pass:android --out KalC.apk "$OUT/aligned.apk"
+apksigner verify KalC.apk
+echo "Built KalC.apk"

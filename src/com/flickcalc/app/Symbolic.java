@@ -363,7 +363,7 @@ final class Symbolic {
                         && b.charAt(0) != 'E';
                 return wrap(a + (together ? "" : "\u00d7") + b, level > 2);
             }
-            case "/": return wrap(print(n.a[0], 2, d) + "\u00f7" + print(n.a[1], 3, d), level > 2);
+            case "/": return wrap(print(n.a[0], 2, d) + "/" + print(n.a[1], 3, d), level > 2);
             case "^": {
                 Node k = n.a[1];
                 String exp = print(k, 0, d);

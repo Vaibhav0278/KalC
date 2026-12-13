@@ -5,7 +5,7 @@ final class Keypads {
     static final String DELETE = "@del", CLEAR = "@ac", EQUALS = "@eq", SIGN = "@sign",
             NEXT = "@next", PREVIOUS = "@prev", DONE = "@done", EDIT = "@edit";
 
-    private static final String MINUS = "−", TIMES = "×", DIVIDE = "÷",
+    private static final String MINUS = "−", TIMES = "×", DIVIDE = "/",
             ROOT = "√(", CUBE_ROOT = "∛(", PI = "π", INVERSE = "^(−1)";
 
     private Keypads() {}

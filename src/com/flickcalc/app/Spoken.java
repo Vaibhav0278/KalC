@@ -3,7 +3,7 @@ package com.flickcalc.app;
 /** What a screen reader should say for a key label that is a symbol or abbreviation. */
 public final class Spoken {
     private static final String[] NAMES = {
-        "⌫", "Delete", "AC", "Clear", "( )", "Brackets", "÷", "Divide", "×", "Multiply",
+        "⌫", "Delete", "AC", "Clear", "( )", "Brackets", "/", "Divide", "×", "Multiply",
         "−", "Minus", "+", "Plus", "=", "Equals", ".", "Point", ",", "Comma", ";", "New row",
         "(", "Open bracket", ")", "Close bracket", "[", "Open square bracket",
         "]", "Close square bracket", "±", "Change sign", "EXP", "Exponent", "mod", "Remainder",

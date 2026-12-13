@@ -177,6 +177,13 @@ public class Tests {
         // every symbol on a key has a name a screen reader can say
         eq("spoken", "Inverse sine", Spoken.name("asin"));
         eq("spoken digit", "7", Spoken.name("7"));
+        // the divide key types "/"
+        eq("typed divide", "8/2", type("8", "/", "2"));
+        eq("divide replaces plus", "8/", type("8", "+", "/"));
+        eq("negative divisor", "8/−2", type("8", "/", "−", "2"));
+        eq("derivative then divide", "d/dx(x)/2", type("d/dx(", "x", "()", "/", "2"));
+        eq("derivative deletes whole", "", type("d/dx(", "BS"));
+        c("8/2", "4");
         // a calculation can be abandoned, and time is counted from its start
         Engine.Env stopped = env();
         stopped.cancel();
@@ -265,7 +272,7 @@ public class Tests {
         c("d/dx(sin(x))", "cos(x)");
         c("d/dx(cos(2x))", "−2sin(2x)");
         c("d/dx(e^(x^2))", "2x×e^(x^2)");
-        c("d/dx(ln(x))", "1÷x");
+        c("d/dx(ln(x))", "1/x");
         c("d/dx(d/dx(x^4))", "12x^2");
         c("d/dx(x^3)×2", "6x^2");
         c("d/dx(ln(x),0)", "!Undefined");
@@ -301,7 +308,7 @@ public class Tests {
             String byFormula = calc("(" + hi + ")−(" + lo + ")", env);
             eq("area of " + f + " via " + body, "true", "" + close(area, byFormula));
         }
-        c("∫(x^2)", "x^3÷3 + C");
+        c("∫(x^2)", "x^3/3 + C");
         c("∫(sin(x))", "−cos(x) + C");
         c("∫(e^(x^2))", "!No formula found. Add limits: ∫(f, from, to)");
         c("∫(sin(x)÷x)", "!No formula found. Add limits: ∫(f, from, to)");

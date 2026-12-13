@@ -1,6 +1,6 @@
-<img src="docs/icon.png" alt="CalC icon" width="96">
+<img src="docs/icon.png" alt="KalC icon" width="96">
 
-# CalC 2
+# KalC
 
 An offline scientific calculator for Android 8.0+ with flick input and haptic feedback.
 Inspired by UniCalculator's feature set; the code is written from scratch.
@@ -90,7 +90,7 @@ the file, or copy in the one you already have. It is a test key, not one for pub
 ## License
 Copyright (C) 2026 Vaibhav0278
 
-CalC is free software: you can redistribute it and modify it under the terms of the GNU General
+KalC is free software: you can redistribute it and modify it under the terms of the GNU General
 Public License as published by the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE) for the
 full terms.

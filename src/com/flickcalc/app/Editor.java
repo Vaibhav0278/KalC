@@ -12,7 +12,7 @@ public final class Editor {
         }
     }
 
-    private static final String BINARY = "+−×÷^";
+    private static final String BINARY = "+−×/÷^";
 
     /** Tokens that backspace removes in one go. Longest first. */
     private static final String[] WORDS = words();
@@ -52,7 +52,8 @@ public final class Editor {
             } else if (isBinary(last(left))) {
                 // "x × −" is a negative operand; any other pair replaces the operator.
                 String previous = last(left);
-                boolean negative = minus && (previous.equals("×") || previous.equals("÷")
+                boolean negative = minus && (previous.equals("×") || previous.equals("/")
+                        || previous.equals("÷")
                         || previous.equals("^"));
                 if (!negative) {
                     while (!left.isEmpty() && isBinary(last(left))) {
