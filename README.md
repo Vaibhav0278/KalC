@@ -1,7 +1,20 @@
+<img src="docs/icon.png" alt="CalC icon" width="96">
+
 # CalC 2
 
 An offline scientific calculator for Android 8.0+ with flick input and haptic feedback.
 Inspired by UniCalculator's feature set; the code is written from scratch.
+
+## Screens
+
+<p>
+  <img src="docs/screens/scientific.png" alt="Scientific keypad with an integral" width="200">
+  <img src="docs/screens/flick.png" alt="Flicking up on sin to get asin" width="200">
+  <img src="docs/screens/matrix.png" alt="Solving a matrix equation" width="200">
+  <img src="docs/screens/convert.png" alt="Converting metres to feet" width="200">
+</p>
+
+These are previews drawn from the app's own screen code with a simplified layout, not captures from a phone.
 
 ## Keys
 Tap for the main symbol, swipe toward a small label for the other one. Labels in the bottom
