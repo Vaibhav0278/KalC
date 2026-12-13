@@ -21,9 +21,22 @@ when two numbers agree to 13 digits, which absorbs rounding from √, sin and si
 non-triangular matrix of 3×3 or larger works to about 15 digits, and says so when the sizes of
 the entries differ too much.
 
+## Number range
+`+ − × ÷` keep 34 digits, for numbers up to 10^±6000; results are shown with 15. `√`, `∛`, `ln`, `log`,
+powers, `abs` and `arg` work across that range too, with about 15 digits (fewer for very large
+powers). Other functions work up to about 10^±150. In radians, `sin`, `cos` and `tan` stop at
+10^15, where a floating point angle no longer says where in the circle it is.
+
+## Converter and tools
+The discount tool takes 0 to 100%, and prices can't be negative. BMI ranges are for adults aged
+20 and over only, and are not a diagnosis.
+
 ## Keys
 Tap for the main symbol, swipe toward a small label for the other one. Labels in the bottom
 corners are left and right flicks. Hold a key to preview its choices.
+
+Flicking is never required. With TalkBack, each alternate is a custom action on its key, and
+double tap and hold lists them all. On a keyboard, hold Enter, press Shift+Enter or press Menu.
 
 ## Calculus
 Type the function of x, then commas. Trigonometry inside calculus is in radians.

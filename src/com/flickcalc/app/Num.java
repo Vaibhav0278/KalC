@@ -49,6 +49,58 @@ public final class Num {
         return new Num(check(decimal(re)), check(decimal(im)));
     }
 
+    /*
+     * Numbers go up to 10^±6000 but double only to about 10^±308. Outside 10^±150 (where even
+     * squaring stays safe) a value is split into a small number and a power of ten first.
+     */
+    private static final int DOUBLE_SAFE = 150;
+
+    /** Decimal exponent of the larger part; 0 for zero. */
+    int exponent() {
+        int e = Integer.MIN_VALUE;
+        if (re.signum() != 0) e = re.precision() - re.scale() - 1;
+        if (im.signum() != 0) e = Math.max(e, im.precision() - im.scale() - 1);
+        return e == Integer.MIN_VALUE ? 0 : e;
+    }
+
+    boolean fitsDouble() { return Math.abs(exponent()) <= DOUBLE_SAFE; }
+
+    /** This times 10^by. */
+    private Num shift(int by) { return of(re.scaleByPowerOfTen(by), im.scaleByPowerOfTen(by)); }
+
+    /** log10 of the magnitude, at any size. Not for zero. */
+    private double log10Size() {
+        if (fitsDouble()) return Math.log10(size());
+        int e = exponent();
+        return Math.log10(shift(-e).size()) + e;
+    }
+
+    /** Angle of the point (re, im), where unit is radians per angle unit. */
+    Num argument(double unit) {
+        // A sliver of an angle can be far below double's range; there it equals its tangent.
+        if (re.signum() > 0 && im.signum() != 0
+                && (im.precision() - (long) im.scale()) - (re.precision() - (long) re.scale()) < -100) {
+            BigDecimal slope = im.divide(re, MC).divide(new BigDecimal(unit), MC);
+            return of(slope.round(new MathContext(15)));
+        }
+        return real(angle() / unit);
+    }
+
+    /** The same in radians, as a double. */
+    private double angle() {
+        if (fitsDouble()) return Math.atan2(dim(), dre());
+        Num unit = shift(-exponent());
+        return Math.atan2(unit.dim(), unit.dre());
+    }
+
+    /** 10^log, for results that may be far outside double. */
+    private static Num powerOfTen(double log) {
+        if (log > MAX_EXPONENT) throw new CalcException("Number too large");
+        if (log < -MAX_EXPONENT) return ZERO;
+        int whole = (int) Math.floor(log);
+        return real(Math.pow(10, log - whole)).shift(whole);
+    }
+
     public boolean isReal() { return im.signum() == 0; }
     public boolean isZero() { return re.signum() == 0 && im.signum() == 0; }
     double dre() { return re.doubleValue(); }
@@ -77,6 +129,7 @@ public final class Num {
     Num abs() {
         if (isReal()) return of(re.abs());
         if (re.signum() == 0) return of(im.abs());
+        if (!fitsDouble()) return shift(-exponent()).abs().shift(exponent());
         return real(Math.hypot(dre(), dim()));
     }
 
@@ -100,7 +153,7 @@ public final class Num {
                 if (n < 0) throw new CalcException("Can't divide by zero");
                 return n == 0 ? ONE : ZERO;
             }
-            double log = Math.log10(Math.max(Math.abs(dre()), Math.abs(dim()))) * n;
+            double log = log10Size() * n;
             if (log > MAX_EXPONENT) throw new CalcException("Number too large");
             if (log < -MAX_EXPONENT) return ZERO;
             if (isReal()) {
@@ -118,12 +171,29 @@ public final class Num {
             if (w.re.signum() > 0) return ZERO;
             throw new CalcException("Undefined");
         }
-        if (isReal() && w.isReal() && re.signum() > 0) return real(Math.pow(dre(), w.dre()));
-        Cx r = new Cx(dre(), dim()).log().times(new Cx(w.dre(), w.dim())).exp();
-        return complex(r.r, r.i);
+        if (isReal() && w.isReal() && re.signum() > 0) {
+            double r = Math.pow(dre(), w.dre());
+            if (fitsDouble() && r != 0 && !Double.isInfinite(r)) return real(r);
+            return powerOfTen(w.dre() * log10Size());
+        }
+        Cx base = fitsDouble() ? new Cx(dre(), dim()).log() : new Cx(log10Size() * LN10, angle());
+        Cx log = base.times(new Cx(w.dre(), w.dim()));
+        if (Math.abs(log.r) <= 300) {
+            Cx r = log.exp();
+            return complex(r.r, r.i);
+        }
+        if (log.r / LN10 > MAX_EXPONENT) throw new CalcException("Number too large");
+        if (log.r / LN10 < -MAX_EXPONENT) return ZERO;
+        int whole = (int) Math.floor(log.r / LN10);
+        Cx r = new Cx(log.r - whole * LN10, log.i).exp();
+        return complex(r.r, r.i).shift(whole);
     }
 
     Num sqrt() {
+        if (!fitsDouble()) {
+            int half = exponent() >> 1;
+            return shift(-2 * half).sqrt().shift(half);
+        }
         if (isReal()) {
             return re.signum() >= 0 ? real(Math.sqrt(dre())) : of(BigDecimal.ZERO, decimal(Math.sqrt(-dre())));
         }
@@ -133,14 +203,26 @@ public final class Num {
 
     /** Named one-argument functions. unit is radians per angle unit. */
     Num apply(String f, double unit) {
+        if (!fitsDouble()) {
+            Num r = outsideDouble(f, unit);
+            if (r != null) return r;
+        }
         double x = dre();
+        boolean trig = f.equals("sin") || f.equals("cos") || f.equals("tan");
+        if (trig && unit != 1 && isReal() && Math.abs(x) > 1e15) {
+            x = re.remainder(BigDecimal.valueOf(360)).doubleValue();   // exact in degrees
+        }
+        if ((f.equals("sinh") || f.equals("cosh")) && isReal() && Math.abs(x) > 700) {
+            Num r = powerOfTen(Math.abs(x) / LN10 - Math.log10(2));
+            return f.equals("sinh") && x < 0 ? r.negate() : r;
+        }
         if (isReal()) {
             switch (f) {
-                case "sin": return real(snap(Math.sin(x * unit)));
-                case "cos": return real(snap(Math.cos(x * unit)));
+                case "sin": return real(snap(Math.sin(x * unit), x * unit));
+                case "cos": return real(snap(Math.cos(x * unit), x * unit));
                 case "tan":
-                    if (snap(Math.cos(x * unit)) == 0) throw new CalcException("Undefined");
-                    return real(snap(Math.tan(x * unit)));
+                    if (snap(Math.cos(x * unit), x * unit) == 0) throw new CalcException("Undefined");
+                    return real(snap(Math.tan(x * unit), x * unit));
                 case "asin": if (Math.abs(x) <= 1) return real(Math.asin(x) / unit); break;
                 case "acos": if (Math.abs(x) <= 1) return real(Math.acos(x) / unit); break;
                 case "atan": return real(Math.atan(x) / unit);
@@ -161,6 +243,7 @@ public final class Num {
             }
         }
         if (isZero() && (f.startsWith("l"))) throw new CalcException("Undefined");
+        if (!fitsDouble()) throw new CalcException("Too large for " + f);
         Cx z = new Cx(dre(), dim());
         Cx i = new Cx(0, 1), one = new Cx(1, 0);
         Cx r;
@@ -189,9 +272,57 @@ public final class Num {
         return complex(r.r, r.i);
     }
 
-    /** Removes floating point dust such as sin(180 degrees) = 1.2E-16. */
-    private static double snap(double d) {
-        return Math.abs(d) < 1e-15 ? 0 : d;
+    private static final double LN10 = Math.log(10);
+
+    /**
+     * What apply can still do for a value too large or small for double: an answer, or null to
+     * carry on normally.
+     */
+    private Num outsideDouble(String f, double unit) {
+        boolean huge = exponent() > 0;
+        switch (f) {
+            case "ln": case "log": case "log2": {
+                int e = exponent();
+                Num rest = shift(-e).apply(f, unit);
+                double tens = f.equals("log") ? e : f.equals("ln") ? e * LN10 : e * LN10 / Math.log(2);
+                return complex(rest.dre() + tens, rest.dim());
+            }
+            case "∛": {
+                int third = (int) Math.floor(exponent() / 3.0);
+                return shift(-3 * third).apply(f, unit).shift(third);
+            }
+            default: break;
+        }
+        if (!huge) {
+            // Next to zero these are straight lines through it.
+            if (!isReal()) return null;
+            switch (f) {
+                case "sin": case "tan": return of(re.multiply(new BigDecimal(unit), MC));
+                case "asin": case "atan": return of(re.divide(new BigDecimal(unit), MC));
+                case "sinh": case "tanh": case "asinh": case "atanh": return this;
+                default: return null;
+            }
+        }
+        if (isReal()) {
+            boolean negative = re.signum() < 0;
+            double log = log10Size() * LN10 + Math.log(2);
+            switch (f) {
+                case "atan": return real((negative ? -1 : 1) * Math.PI / 2 / unit);
+                case "tanh": return of(negative ? -1 : 1);
+                case "asinh": return real(negative ? -log : log);
+                case "acosh": if (!negative) return real(log); break;
+                case "cos": case "sin": case "tan":
+                    if (unit == 1) throw new CalcException("Angle too large");
+                    return of(re.remainder(BigDecimal.valueOf(360))).apply(f, unit);
+                default: break;
+            }
+        }
+        throw new CalcException("Too large for " + f);
+    }
+
+    /** Removes floating point dust such as sin(180 degrees) = 1.2E-16, but not sin(1E-20). */
+    private static double snap(double d, double angle) {
+        return Math.abs(d) < 1e-15 && Math.abs(angle) > 1e-8 ? 0 : d;
     }
 
     /** Readable form of a real value that the parser can read back. */
@@ -221,9 +352,8 @@ public final class Num {
     }
 
     String polar(boolean degrees, int digits) {
-        double angle = Math.atan2(dim(), dre());
-        if (degrees) angle = angle * 180 / Math.PI;
-        return format(abs().re, digits) + "∠" + format(decimal(angle), digits);
+        Num angle = argument(degrees ? Math.PI / 180 : 1);
+        return format(abs().re, digits) + "∠" + format(angle.re, digits);
     }
 
     @Override public String toString() { return text(15); }

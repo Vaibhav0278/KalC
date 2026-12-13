@@ -16,6 +16,8 @@ public final class Engine {
         long deadline;
         private volatile boolean cancelled;
         Num x;
+        /** True while an integral is picking its own, sometimes enormous, sample points. */
+        private boolean sampling;
         private int ticks;
 
         public Env(long millis) {
@@ -137,7 +139,12 @@ public final class Engine {
             case "∠": {
                 Num r = scalar(n.a[0], env), angle = scalar(n.a[1], env);
                 double unit = env.degrees ? Math.PI / 180 : 1;
-                Num direction = Num.complex(Math.cos(angle.dre() * unit), Math.sin(angle.dre() * unit));
+                double turn = angle.dre();
+                if (Math.abs(turn) > 1e15) {
+                    if (!env.degrees) throw new CalcException("Angle too large");
+                    turn = angle.re.remainder(BigDecimal.valueOf(360)).doubleValue();
+                }
+                Num direction = Num.complex(Math.cos(turn * unit), Math.sin(turn * unit));
                 return r.multiply(direction);
             }
             case "^": {
@@ -267,9 +274,15 @@ public final class Engine {
             case "re": return Num.of(z.re);
             case "im": return Num.of(z.im);
             case "conj": return z.conjugate();
-            case "arg": return Num.real(Math.atan2(z.dim(), z.dre()) / unit);
+            case "arg": return z.argument(unit);
             case "√": return z.sqrt();
-            default: return z.apply(n.op, unit);
+            default:
+                // In radians, a double can no longer say where in the circle such an angle falls.
+                if (!env.degrees && !env.sampling && (n.is("sin") || n.is("cos") || n.is("tan"))
+                        && Math.abs(z.dre()) > 1e15) {
+                    throw new CalcException("Angle too large");
+                }
+                return z.apply(n.op, unit);
         }
     }
 
@@ -292,7 +305,13 @@ public final class Engine {
         env.degrees = false;
         try {
             double from = limit(n.a[1], env), to = limit(n.a[2], env);
-            return Quadrature.integrate(n.a[0], from, to, env);
+            boolean before = env.sampling;
+            env.sampling = true;
+            try {
+                return Quadrature.integrate(n.a[0], from, to, env);
+            } finally {
+                env.sampling = before;
+            }
         } finally {
             env.degrees = degrees;
         }
@@ -303,6 +322,7 @@ public final class Engine {
         if (n.is("neg") && n.a[0].is("inf")) return Double.NEGATIVE_INFINITY;
         Num v = scalar(n, env);
         if (!v.isReal()) throw new CalcException("Limits must be real");
+        if (!v.fitsDouble() && v.exponent() > 0) throw new CalcException("Limits too large");
         return v.dre();
     }
 

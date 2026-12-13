@@ -55,7 +55,7 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
     private static final long PREVIEW_DELAY = 80;
     /** "=" waits this long on the screen thread, so quick answers appear at once. */
     private static final long QUICK_MILLIS = 60;
-    private static final String[] TOOLS = {"BMI", "Discount", "Unit price"};
+    private static final String[] TOOLS = {"BMI (adults)", "Discount", "Unit price"};
     private static final String[][] TOOL_FIELDS = {
         {"Weight (kg)", "Height (cm)"},
         {"Price", "Discount (%)"},
@@ -764,6 +764,10 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
             });
             list.addView(fieldViews[i], new LinearLayout.LayoutParams(MATCH, WRAP));
         }
+        if (category - Units.ALL.length == Tools.BMI) {
+            list.addView(text(Tools.BMI_NOTE, 13, palette.muted),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
 
         if (!isTool()) {
             TextView swap = chip("⇅  Swap");
@@ -1076,7 +1080,8 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
         if (fields[i].isEmpty()) return null;
         try {
             Object v = Engine.evaluate(fields[i], new Engine.Env(PREVIEW_MILLIS));
-            return v instanceof Num ? ((Num) v).re : null;
+            // "2i" has a real part of zero, which is not what was typed.
+            return v instanceof Num && ((Num) v).isReal() ? ((Num) v).re : null;
         } catch (CalcException e) {
             return null;
         }
@@ -1109,29 +1114,10 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
         double[] x = new double[4];
         for (int i = 0; i < TOOL_FIELDS[tool].length; i++) {
             BigDecimal v = fieldValue(i);
-            if (v == null) return "Fill in every field";
+            if (v == null) return fields[i].isEmpty() ? "Fill in every field" : "Enter a real number";
             x[i] = v.doubleValue();
         }
-        if (tool == 0) {
-            if (x[0] <= 0 || x[1] <= 0) return "Enter values above zero";
-            double bmi = x[0] / Math.pow(x[1] / 100, 2);
-            String band = bmi < 18.5 ? "Underweight" : bmi < 25 ? "Healthy range"
-                    : bmi < 30 ? "Overweight" : "Obesity";
-            return "BMI " + number(Math.round(bmi * 10) / 10.0, 12) + "\n" + band + " (adults)";
-        }
-        if (tool == 1) {
-            double saved = x[0] * x[1] / 100;
-            return "You pay " + money(x[0] - saved) + "\nYou save " + money(saved);
-        }
-        if (x[1] <= 0 || x[3] <= 0) return "Amounts must be above zero";
-        double a = x[0] / x[1], b = x[2] / x[3];
-        String best = Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)) ? "Same price"
-                : a < b ? "A is cheaper" : "B is cheaper";
-        return "A: " + number(a, 4) + " per unit\nB: " + number(b, 4) + " per unit\n" + best;
-    }
-
-    private static String money(double d) {
-        return new BigDecimal(d).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
+        return Tools.result(tool, x);
     }
 
     private void swapUnits() {

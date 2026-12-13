@@ -323,8 +323,8 @@ public final class Matrix {
             values[0] = t.add(root).divide(Num.of(2));
             values[1] = t.subtract(root).divide(Num.of(2));
             // Subtracting two nearly equal numbers loses the small root; det ÷ big root keeps it.
-            int big = values[0].size() >= values[1].size() ? 0 : 1;
-            if (values[1 - big].size() < values[big].size() / 1000) {
+            int big = magnitude(values[0]).compareTo(magnitude(values[1])) >= 0 ? 0 : 1;
+            if (magnitude(values[1 - big]).scaleByPowerOfTen(3).compareTo(magnitude(values[big])) < 0) {
                 values[1 - big] = det.divide(values[big]);
             }
         } else {
@@ -360,7 +360,10 @@ public final class Matrix {
         int n = rows;
         Num.Cx[][] a = new Num.Cx[n][n];
         for (int r = 0; r < n; r++) {
-            for (int c = 0; c < n; c++) a[r][c] = new Num.Cx(m[r][c].dre(), m[r][c].dim());
+            for (int c = 0; c < n; c++) {
+                if (!m[r][c].fitsDouble()) throw new CalcException("Values too extreme for eig");
+                a[r][c] = new Num.Cx(m[r][c].dre(), m[r][c].dim());
+            }
         }
         for (int c = 0; c < n - 2; c++) {
             int p = c + 1;

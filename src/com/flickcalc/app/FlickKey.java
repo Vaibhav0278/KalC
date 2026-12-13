@@ -1,11 +1,16 @@
 package com.flickcalc.app;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 /** A key that types its centre label on tap and another one when flicked. */
 final class FlickKey extends View {
@@ -15,6 +20,8 @@ final class FlickKey extends View {
     }
 
     private static final long PREVIEW_DELAY = 220, REPEAT_DELAY = 400, REPEAT_EVERY = 70;
+    /** Ids for the screen reader's custom actions: this plus the flick direction. */
+    private static final int ACTION_ALTERNATE = 0x7f100000;
 
     private final Key key;
     private final Palette palette;
@@ -57,19 +64,10 @@ final class FlickKey extends View {
         threshold = thresholdDp * density;
         setClickable(true);
         setFocusable(true);
-        setContentDescription(describe(key.labels[Flick.CENTER]));
-    }
-
-    private static String describe(String label) {
-        switch (label) {
-            case "⌫": return "Delete";
-            case "AC": return "Clear";
-            case "( )": return "Brackets";
-            case "÷": return "Divide";
-            case "×": return "Multiply";
-            case "−": return "Minus";
-            default: return label;
-        }
+        setContentDescription(Spoken.name(key.labels[Flick.CENTER]));
+        // Long press from a keyboard or screen reader opens the list of choices. Touch does not
+        // come this way: onTouchEvent shows the flick popup instead.
+        setLongClickable(key.hasFlicks());
     }
 
     /** Used by screen readers; touch input is handled in onTouchEvent. */
@@ -79,6 +77,67 @@ final class FlickKey extends View {
         haptics.tap();
         listener.onKey(key.tokens[Flick.CENTER]);
         return true;
+    }
+
+    /** Types one of the key's symbols without a flick. */
+    private void choose(int which) {
+        haptics.tap();
+        listener.onKey(key.tokens[which]);
+    }
+
+    /** Lets a screen reader offer each flick symbol as an action on the key. */
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        for (int d = Flick.LEFT; d <= Flick.DOWN; d++) {
+            if (key.tokens[d] == null) continue;
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                    ACTION_ALTERNATE + d, Spoken.name(key.labels[d])));
+        }
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        int d = action - ACTION_ALTERNATE;
+        if (d >= Flick.LEFT && d <= Flick.DOWN && key.tokens[d] != null) {
+            choose(d);
+            return true;
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+
+    /** A list of everything on the key, for use without gestures. */
+    @Override
+    public boolean performLongClick() {
+        if (!key.hasFlicks()) return false;
+        final int[] directions = new int[5];
+        String[] names = new String[5];
+        int count = 0;
+        for (int d = Flick.CENTER; d <= Flick.DOWN; d++) {
+            if (key.tokens[d] == null) continue;
+            directions[count] = d;
+            String label = key.labels[d], name = Spoken.name(label);
+            names[count++] = name.equals(label) ? label : label + "   " + name;
+        }
+        new AlertDialog.Builder(getContext())
+                .setTitle(Spoken.name(key.labels[Flick.CENTER]))
+                .setItems(java.util.Arrays.copyOf(names, count), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        choose(directions[which]);
+                    }
+                }).show();
+        return true;
+    }
+
+    /** Menu, or Shift+Enter, opens the choices from a keyboard. Holding Enter does too. */
+    @Override
+    public boolean onKeyDown(int code, KeyEvent event) {
+        boolean enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_DPAD_CENTER;
+        if (key.hasFlicks() && (code == KeyEvent.KEYCODE_MENU || enter && event.isShiftPressed())) {
+            if (event.getRepeatCount() == 0) performLongClick();
+            return true;
+        }
+        return super.onKeyDown(code, event);
     }
 
     @Override

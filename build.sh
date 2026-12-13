@@ -10,7 +10,7 @@ rm -rf "$OUT" && mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/test"
 # Everything except the Android screens is plain Java and is tested here.
 PURE=""
 for c in CalcException Num Matrix Node Parser Formula Engine Quadrature Rational Symbolic \
-    Integrator Editor Flick Units; do PURE="$PURE src/com/flickcalc/app/$c.java"; done
+    Integrator Editor Flick Units Tools Spoken; do PURE="$PURE src/com/flickcalc/app/$c.java"; done
 javac -encoding utf-8 -nowarn -d "$OUT/test" $PURE test/Tests.java
 java -cp "$OUT/test" Tests
 

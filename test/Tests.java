@@ -134,6 +134,49 @@ public class Tests {
         c("cross([1,0,0],[0,1,0])", "[0,0,1]");
         c("rank([1,i;i,−1])", "1");
         c("det([1E20,i;i,1E-10])", "10000000001");
+        // values far outside what double can hold
+        c("√(10^1000)", "1E500");
+        c("√(10^(−1000))", "1E-500");
+        c("√(−(10^1000))", "(1E500)i");
+        c("∛(10^900)", "1E300");
+        c("ln(10^1000)", "2302.58509299405");
+        c("log(10^(−1000))", "-1000");
+        c("log2(2^2000)", "2000");
+        c("abs(10^400+10^400i)", "1.4142135623731E400");
+        c("arg(10^500+10^400i)", "5.72957795130823E-99");
+        c("(10^1000)^(−1)", "1E-1000");
+        c("(10^(−1000))^2", "1E-2000");
+        c("(10^1000)^0.5", "1E500");
+        c("10^1000.5", "3.16227766016838E1000");
+        c("e^(2000.5)", "6.39898434173639E868");
+        c("sinh(1000)", "9.85035557008476E433");
+        c("sinh(−1000)", "-9.85035557008476E433");
+        c("atan(10^1000)", "90");
+        c("tanh(10^1000)", "1");
+        c("sin(10^100)", "-0.984807753012208");
+        c("asin(10^1000)", "!Too large for asin");
+        rad("sin(10^100)", "!Angle too large");
+        rad("sin(10^(−20))", "1E-20");
+        c("sin(10^(−20))", "1.74532925199433E-22");
+        c("sin(180)", "0");
+        c("(10^4000)^2", "!Number too large");
+        c("eig([10^400,1;1,1])", "[1E400;1]");
+        c("eig([10^400,1,1;1,1,1;1,1,2])", "!Values too extreme for eig");
+        // converter tools
+        eq("bmi", "BMI 22.9\nAdult range: Healthy range", Tools.result(Tools.BMI, new double[] {70, 175}));
+        eq("bmi zero", "Weight and height must be above zero", Tools.result(Tools.BMI, new double[] {70, 0}));
+        eq("discount", "You pay 75.00\nYou save 25.00", Tools.result(Tools.DISCOUNT, new double[] {100, 25}));
+        eq("discount 0", "You pay 80.00\nYou save 0.00", Tools.result(Tools.DISCOUNT, new double[] {80, 0}));
+        eq("discount 100", "You pay 0.00\nYou save 80.00", Tools.result(Tools.DISCOUNT, new double[] {80, 100}));
+        eq("discount over", "Discount must be from 0 to 100%", Tools.result(Tools.DISCOUNT, new double[] {80, 101}));
+        eq("discount under", "Discount must be from 0 to 100%", Tools.result(Tools.DISCOUNT, new double[] {80, -1}));
+        eq("negative price", "Price can't be negative", Tools.result(Tools.DISCOUNT, new double[] {-80, 10}));
+        eq("negative unit price", "Prices can't be negative", Tools.result(Tools.UNIT_PRICE, new double[] {-1, 2, 3, 4}));
+        eq("zero amount", "Amounts must be above zero", Tools.result(Tools.UNIT_PRICE, new double[] {1, 0, 3, 4}));
+        eq("unit price", "A: 5 per unit\nB: 3 per unit\nB is cheaper", Tools.result(Tools.UNIT_PRICE, new double[] {10, 2, 9, 3}));
+        // every symbol on a key has a name a screen reader can say
+        eq("spoken", "Inverse sine", Spoken.name("asin"));
+        eq("spoken digit", "7", Spoken.name("7"));
         // a calculation can be abandoned, and time is counted from its start
         Engine.Env stopped = env();
         stopped.cancel();
