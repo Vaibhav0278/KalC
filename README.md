@@ -37,3 +37,11 @@ Set A to D with the chips, then `A×B`, `det(A)`, `inv(A)`, `Aᵀ`, `rref(A)`, `
 The first build creates `debug.keystore` (password `android`) to sign the APK. It is left out of
 this repository. Android only installs an update over an app signed with the same key, so keep
 the file, or copy in the one you already have. It is a test key, not one for publishing to a store.
+
+## License
+Copyright (C) 2026 Vaibhav0278
+
+CalC is free software: you can redistribute it and modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE) for the
+full terms.
