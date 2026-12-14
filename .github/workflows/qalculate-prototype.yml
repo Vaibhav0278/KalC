@@ -50,6 +50,11 @@ jobs:
           echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           ANDROID_NDK="$ANDROID_HOME/ndk/$NDK_VERSION" \
             prototype/qalculate/native/build.sh android ${{ matrix.abi }}
+      - name: Show why configure failed
+        if: failure()
+        run: |
+          find prototype/qalculate/native/work -name config.log -newer prototype/qalculate/native/build.sh \
+            -exec sh -c 'echo "== $1"; grep -B8 -A3 -E "error:|cannot" "$1" | tail -60' _ {} \;
       - name: Check for 16 KB page alignment
         run: |
           lib=prototype/qalculate/app/src/main/jniLibs/${{ matrix.abi }}/libkalcq.so

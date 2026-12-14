@@ -54,6 +54,7 @@ fetch $QALC.tar.gz $QALC_SHA \
     https://github.com/Qalculate/libqalculate/releases/download/v5.13.2/$QALC.tar.gz
 
 CONFIGURE_HOST=()
+QALC_EXTRA=()
 if [ "$MODE" = android ]; then
     : "${ANDROID_NDK:?set ANDROID_NDK to the NDK directory}"
     TOOLS=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
@@ -67,7 +68,10 @@ if [ "$MODE" = android ]; then
     export CFLAGS="-O2 -fPIC" CXXFLAGS="-O2 -fPIC"
     export CPPFLAGS="-I$PREFIX/include" LDFLAGS="-L$PREFIX/lib -static-libstdc++"
     export PKG_CONFIG_LIBDIR=$PREFIX/lib/pkgconfig PKG_CONFIG="pkg-config --static"
-    CONFIGURE_HOST=(--host=$TRIPLE)
+    CONFIGURE_HOST=(--build="$(gcc -dumpmachine)" --host=$TRIPLE)
+    # libqalculate also looks for a compiler for the build machine, and hands it the C standard
+    # flag chosen for the NDK's clang. Skip C23, which an older gcc does not know by that name.
+    QALC_EXTRA=(CC_FOR_BUILD=gcc ac_cv_prog_cc_c23=no)
 
     fetch $GMP.tar.xz $GMP_SHA \
         https://gmplib.org/download/gmp/$GMP.tar.xz https://ftpmirror.gnu.org/gmp/$GMP.tar.xz
@@ -102,6 +106,7 @@ if [ ! -f "$PREFIX/lib/libqalculate.a" ]; then
         && patch -p1 < "$HERE/patches/android.patch" \
         && ./configure "${CONFIGURE_HOST[@]}" --prefix="$PREFIX" \
             --disable-shared --enable-static --with-pic --disable-nls --disable-textport \
+            ${QALC_EXTRA[@]+"${QALC_EXTRA[@]}"} \
             --without-libcurl --without-icu --without-gnuplot-call --disable-insecure \
         && make -j"$JOBS" -C libqalculate && make -C libqalculate install \
         && make -C data && make -C data install)
