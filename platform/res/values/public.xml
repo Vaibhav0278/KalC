@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifest attributes newer than the API 23 android.jar, declared with Android's own fixed IDs so
+  aapt2 can compile them. Used only while building; none of this goes into the app.
+-->
+<resources>
+    <attr name="dataExtractionRules" format="reference" />
+    <public type="attr" name="dataExtractionRules" id="0x0101063e" />
+</resources>

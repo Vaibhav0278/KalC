@@ -129,7 +129,10 @@ final class FlickKey extends View {
         return true;
     }
 
-    /** Menu, or Shift+Enter, opens the choices from a keyboard. Holding Enter does too. */
+    /**
+     * Menu, or Shift+Enter, opens the choices from a keyboard. Holding Enter does too: that is
+     * View's own handling for long-clickable views, reached through super below.
+     */
     @Override
     public boolean onKeyDown(int code, KeyEvent event) {
         boolean enter = code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_DPAD_CENTER;

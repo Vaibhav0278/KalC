@@ -942,13 +942,11 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
                 }
             }
         };
-        final boolean[] inline = {quick > 0};   // true: delivered here, not posted
+        final Handoff handoff = new Handoff(quick > 0);
         worker.execute(new Runnable() {
             @Override public void run() {
                 task.run();
-                synchronized (inline) {
-                    if (!inline[0]) main.post(deliver);
-                }
+                if (handoff.workerMustPost()) main.post(deliver);
             }
         });
         if (quick <= 0) return;
@@ -959,12 +957,9 @@ public final class MainActivity extends Activity implements FlickKey.Listener {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (TimeoutException e) {
-            synchronized (inline) {
-                inline[0] = false;
-                if (!task.isDone()) {
-                    showWorking();
-                    return;
-                }
+            if (handoff.giveUp()) {
+                showWorking();
+                return;
             }
         }
         deliver.run();

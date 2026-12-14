@@ -184,6 +184,24 @@ public class Tests {
         eq("derivative then divide", "d/dx(x)/2", type("d/dx(", "x", "()", "/", "2"));
         eq("derivative deletes whole", "", type("d/dx(", "BS"));
         c("8/2", "4");
+        // a background result is delivered by exactly one side, whatever the order
+        Handoff quick = new Handoff(true);   // work ends while the screen still waits
+        eq("quick: worker posts", "false", "" + quick.workerMustPost());
+        Handoff slow = new Handoff(true);    // screen gives up first
+        eq("slow: screen leaves it", "true", "" + slow.giveUp());
+        eq("slow: worker posts", "true", "" + slow.workerMustPost());
+        Handoff close = new Handoff(true);   // work ends just as the wait times out
+        eq("close: worker posts", "false", "" + close.workerMustPost());
+        eq("close: screen leaves it", "false", "" + close.giveUp());
+        eq("never waited", "true", "" + new Handoff(false).workerMustPost());
+
+        // tools never fail on values too big for double
+        for (double bad : new double[] {Double.POSITIVE_INFINITY, Double.NaN, 1e300, -1e300, 1e-300}) {
+            for (int tool = 0; tool < 3; tool++) {
+                eq("tool " + tool + " with " + bad, "Number too large or too small",
+                        Tools.result(tool, new double[] {bad, 10, 10, 10}));
+            }
+        }
         // a calculation can be abandoned, and time is counted from its start
         Engine.Env stopped = env();
         stopped.cancel();

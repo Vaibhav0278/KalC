@@ -21,6 +21,10 @@ when two numbers agree to 13 digits, which absorbs rounding from √, sin and si
 non-triangular matrix of 3×3 or larger works to about 15 digits, and says so when the sizes of
 the entries differ too much.
 
+## Privacy
+KalC has no internet permission, and its history, matrices and settings are left out of Android
+backup and phone-to-phone transfer. Moving to a new phone starts with an empty app.
+
 ## Number range
 `+ − × ÷` keep 34 digits, for numbers up to 10^±6000; results are shown with 15. `√`, `∛`, `ln`, `log`,
 powers, `abs` and `arg` work across that range too, with about 15 digits (fewer for very large

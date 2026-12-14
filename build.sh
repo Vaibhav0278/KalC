@@ -10,12 +10,16 @@ rm -rf "$OUT" && mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/test"
 # Everything except the Android screens is plain Java and is tested here.
 PURE=""
 for c in CalcException Num Matrix Node Parser Formula Engine Quadrature Rational Symbolic \
-    Integrator Editor Flick Units Tools Spoken; do PURE="$PURE src/com/flickcalc/app/$c.java"; done
+    Integrator Editor Flick Units Tools Spoken Handoff; do PURE="$PURE src/com/flickcalc/app/$c.java"; done
 javac -encoding utf-8 -nowarn -d "$OUT/test" $PURE test/Tests.java
 java -cp "$OUT/test" Tests
 
+# Names of newer manifest attributes that the old android.jar lacks.
+aapt2 compile --dir platform/res -o "$OUT/platform.zip"
+aapt2 link --manifest platform/AndroidManifest.xml -o "$OUT/platform.apk" "$OUT/platform.zip"
+
 aapt2 compile --dir res -o "$OUT/res.zip"
-aapt2 link -I "$JAR" --manifest AndroidManifest.xml --java "$OUT/gen" \
+aapt2 link -I "$JAR" -I "$OUT/platform.apk" --manifest AndroidManifest.xml --java "$OUT/gen" \
     --min-sdk-version 26 --target-sdk-version 35 --version-code 6 --version-name 2.4 \
     -o "$OUT/unsigned.apk" "$OUT/res.zip"
 

@@ -10,10 +10,18 @@ public final class Tools {
     public static final String BMI_NOTE = "For adults aged 20 and over only. Not for children, "
             + "teenagers or pregnancy. BMI is a rough screening number, not a diagnosis.";
 
+    private static final double LARGEST = 1e20;
+
     private Tools() {}
 
     /** The text to show for the values typed, or what is wrong with them. */
     public static String result(int tool, double[] x) {
+        for (double v : x) {
+            // Far past anything the keypad can type, and it keeps every answer finite.
+            if (!(Math.abs(v) <= LARGEST) || v != 0 && Math.abs(v) < 1 / LARGEST) {
+                return "Number too large or too small";
+            }
+        }
         if (tool == BMI) {
             if (x[0] <= 0 || x[1] <= 0) return "Weight and height must be above zero";
             double bmi = x[0] / Math.pow(x[1] / 100, 2);
