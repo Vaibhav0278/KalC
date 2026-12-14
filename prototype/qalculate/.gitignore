@@ -1,0 +1,6 @@
+native/work/
+.gradle/
+build/
+app/src/main/jniLibs/
+app/src/main/assets/definitions/
+selftest.log

@@ -1,0 +1,132 @@
+# Builds and tests prototype/qalculate. KalC itself is built by build.yml.
+name: Qalculate prototype
+
+on:
+  push:
+    branches: [qalculate-prototype]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NDK_VERSION: 28.2.13676358
+
+jobs:
+  linux-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install the libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgmp-dev libmpfr-dev libxml2-dev intltool pkg-config
+      - name: Build libqalculate and run the test cases
+        run: prototype/qalculate/native/build.sh host
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Reuse an earlier build of the same sources
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            prototype/qalculate/app/src/main/jniLibs
+            prototype/qalculate/app/src/main/assets/definitions
+          key: qalc-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('prototype/qalculate/native/**') }}
+      - name: Cross-compile GMP, MPFR, libxml2, libqalculate and the bridge
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y intltool m4
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          ANDROID_NDK="$ANDROID_HOME/ndk/$NDK_VERSION" \
+            prototype/qalculate/native/build.sh android ${{ matrix.abi }}
+      - name: Check for 16 KB page alignment
+        run: |
+          lib=prototype/qalculate/app/src/main/jniLibs/${{ matrix.abi }}/libkalcq.so
+          readelf -lW "$lib" | grep LOAD
+          test -z "$(readelf -lW "$lib" | awk '$1 == "LOAD" && $NF != "0x4000"')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.abi }}
+          path: |
+            prototype/qalculate/app/src/main/jniLibs
+            prototype/qalculate/app/src/main/assets/definitions
+
+  apk:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: prototype/qalculate/app/src/main
+          merge-multiple: true
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.11.1
+      - name: Build the APKs
+        run: gradle -p prototype/qalculate assembleRelease
+      - name: Check permissions, alignment and size
+        run: |
+          tools=$ANDROID_HOME/build-tools/35.0.0
+          [ -x "$tools/zipalign" ] || echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          for apk in prototype/qalculate/app/build/outputs/apk/release/*.apk; do
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            permissions=$("$tools/aapt2" dump permissions "$apk")
+            echo "$permissions"
+            if echo "$permissions" | grep -q 'android.permission'; then
+              echo "The APK asks for a permission" >&2
+              exit 1
+            fi
+            echo "- $(basename "$apk"): $(stat -c %s "$apk") bytes" >> "$GITHUB_STEP_SUMMARY"
+            ls -l "$apk"
+            unzip -l "$apk" | grep -E 'libkalcq|classes|definitions'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qalculate-prototype-apk
+          path: prototype/qalculate/app/build/outputs/apk/release/*.apk
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: qalculate-prototype-apk
+          path: apk
+      - name: Allow hardware virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the self-test on an emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: prototype/qalculate/selftest-on-device.sh apk/app-x86_64-release.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: selftest-log
+          path: selftest.log

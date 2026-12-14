@@ -1,0 +1,32 @@
+# name, mode, precision, expression, expected result ("timeout": the time limit must stop it)
+# The expected values were worked out independently of the engine.
+add	rad	15	1+1	2
+decimal	rad	15	0.1+0.2	0.3
+sqrt2-34	rad	34	sqrt(2)	1.414213562373095048801688724209698
+pi-50	rad	50	pi	3.1415926535897932384626433832795028841971693993751
+cancellation	rad	15	10^100+1-10^100	1
+tiny-root	rad	15	sqrt(10^-1000)	1E−500
+large-angle	rad	15	sin(10^20)	−0.645251285265781
+degrees	deg	15	sin(30)	0.5
+complex-product	rad	15	(1+2i)*(3-4i)	11 + 2i
+complex-root	rad	15	sqrt(-4)	2i
+complex-abs	rad	15	abs(3+4i)	5
+complex-conj	rad	15	conj(1+2i)	1 − 2i
+integral	rad	15	integrate(x^2;0;3)	9
+antiderivative	exact	15	integrate(x*e^x)	e^x ⋅ x − e^x + C
+derivative	rad	15	diff(x^3)	3x²
+chain-rule	rad	15	diff(sin(x^2))	2 ⋅ cos(x²) ⋅ x
+sum	rad	15	sum(x^2;1;10)	385
+product	rad	15	product(x;1;5)	120
+equation	exact	15	solve(x^2=2)	[√(2)  −√(2)]
+determinant	rad	15	det([1 2; 3 4])	−2
+inverse	rad	15	inv([1 2; 3 4])	[−2  1; 1.5  −0.5]
+matrix-product	rad	15	[1 2; 3 4]*[5; 6]	[17; 39]
+linear-system	rad	15	[2 0;0 4]^-1*[2;8]	[1; 2]
+rref	rad	15	rref([1 2;3 4])	[1  0; 0  1]
+combinations	rad	15	comb(5,2)	10
+permutations	rad	15	perm(5,2)	20
+unit-conversion	rad	15	5 inch to cm	12.7 cm
+limit-sum	rad	15	sum(1/x;1;10^9)	timeout
+limit-factorial	rad	15	factorial(10^7)	timeout
+limit-factor	rad	15	factor(2^293-1)	timeout
