@@ -24,6 +24,8 @@ jobs:
           sudo apt-get install -y libgmp-dev libmpfr-dev libxml2-dev intltool pkg-config
       - name: Build libqalculate and run the test cases
         run: prototype/qalculate/native/build.sh host
+      - name: Compare with KalC's own tests
+        run: prototype/qalculate/compare/run.sh
 
   native:
     runs-on: ubuntu-24.04

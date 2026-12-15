@@ -10,9 +10,13 @@ import android.util.Log
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.flickcalc.app.CalcException
+import com.flickcalc.app.Engine
+import com.flickcalc.app.QalcBackend
 
 /** A plain screen for trying the engine. It is not meant to look like KalC. */
 class MainActivity : Activity() {
@@ -22,8 +26,18 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val input = EditText(this).apply {
-            hint = "integrate(x*e^x)"
+            hint = "nCr(5,2)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val symbols = LinearLayout(this)
+        for (symbol in listOf("∫(", "d/dx(", "Σ(", "Π(", "√(", "π", "^", "×", "[", ";", "]")) {
+            symbols.addView(button(symbol) {
+                input.text.replace(input.selectionStart, input.selectionEnd, symbol)
+            })
+        }
+        val kalc = CheckBox(this).apply {
+            text = "KalC notation (off: Qalculate's own)"
+            isChecked = true
         }
         val degrees = CheckBox(this).apply { text = "Degrees" }
         val exact = CheckBox(this).apply { text = "Exact" }
@@ -37,10 +51,14 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
         }
         column.addView(input)
+        column.addView(HorizontalScrollView(this).apply { addView(symbols) })
+        column.addView(kalc)
         column.addView(degrees)
         column.addView(exact)
         column.addView(button("Calculate") {
-            calculate(input.text.toString(), degrees.isChecked, exact.isChecked)
+            val expression = input.text.toString()
+            if (kalc.isChecked) calculateKalc(expression, degrees.isChecked)
+            else calculate(expression, degrees.isChecked, exact.isChecked)
         })
         column.addView(button("Stop") { Qalc.cancel() })
         column.addView(button("Run self-test") { selfTest() })
@@ -76,6 +94,24 @@ class MainActivity : Activity() {
                 append("${answer.status}, $took ms")
                 if (answer.messages.isNotEmpty()) append("\n\n${answer.messages}")
             })
+        }
+    }
+
+    /** KalC's parser checks the input and libqalculate works it out. */
+    private fun calculateKalc(expression: String, degrees: Boolean) {
+        output.text = "Working…"
+        Qalc.post {
+            Qalc.start(applicationContext)?.let { return@post show(it) }
+            val env = Engine.Env(5000)
+            env.degrees = degrees
+            val began = SystemClock.elapsedRealtime()
+            val answer = try {
+                QalcBackend.evaluate(expression, env, Qalc.solver).toString()
+            } catch (e: CalcException) {
+                e.message.orEmpty()
+            }
+            val took = SystemClock.elapsedRealtime() - began
+            show("$answer\n\n$took ms")
         }
     }
 

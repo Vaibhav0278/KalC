@@ -4,6 +4,9 @@ package com.flickcalc.qprototype
 
 import android.content.Context
 import android.os.SystemClock
+import com.flickcalc.app.CalcException
+import com.flickcalc.app.Engine
+import com.flickcalc.app.QalcBackend
 import java.util.Timer
 import kotlin.concurrent.schedule
 
@@ -23,6 +26,12 @@ object SelfTest {
             if (line.isEmpty() || line.startsWith("#")) continue
             val (name, mode, precision, expression, expected) = line.split('\t')
             val began = SystemClock.elapsedRealtime()
+            if (mode.startsWith("kalc")) {
+                val got = kalc(expression, mode == "kalc-deg")
+                val took = SystemClock.elapsedRealtime() - began
+                check(got == expected, "$name [$took ms] $expression => $got")
+                continue
+            }
             val answer = Qalc.evaluate(expression, mode == "deg", mode == "exact", precision.toInt())
             val took = SystemClock.elapsedRealtime() - began
             val ok = if (expected == "timeout") answer.status == Status.TIMED_OUT
@@ -41,5 +50,16 @@ object SelfTest {
             "stop button [$took ms]",
         )
         report("SELFTEST passed=$passed failed=$failed startMs=$startMillis")
+    }
+
+    /** KalC's notation, through [QalcBackend]. "refused" stands for any error. */
+    private fun kalc(expression: String, degrees: Boolean): String {
+        val env = Engine.Env(5000)
+        env.degrees = degrees
+        return try {
+            QalcBackend.evaluate(expression, env, Qalc.solver).toString()
+        } catch (e: CalcException) {
+            "refused"
+        }
     }
 }

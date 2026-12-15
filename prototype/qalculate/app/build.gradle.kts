@@ -3,7 +3,23 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// KalC's own parser and number types, so that the prototype takes KalC's notation. They are copied
+// because KalC's source folder also holds its screens, which do not belong here.
+val kalcSources = layout.buildDirectory.dir("kalc-sources")
+val copyKalc by tasks.registering(Sync::class) {
+    val classes = listOf(
+        "CalcException", "Num", "Matrix", "Node", "Parser", "Formula", "Engine", "Quadrature",
+        "Rational", "Symbolic", "Integrator",
+    )
+    from("../../../src") {
+        include(classes.map { "com/flickcalc/app/$it.java" })
+    }
+    into(kalcSources)
+}
+tasks.named("preBuild") { dependsOn(copyKalc) }
+
 android {
+    sourceSets.getByName("main").java.srcDir(kalcSources.get().asFile)
     namespace = "com.flickcalc.qprototype"
     compileSdk = 35
 

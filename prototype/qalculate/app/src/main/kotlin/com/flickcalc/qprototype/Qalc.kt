@@ -4,6 +4,7 @@ package com.flickcalc.qprototype
 
 import android.content.Context
 import android.system.Os
+import com.flickcalc.app.QalcBackend
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -51,6 +52,12 @@ object Qalc {
         val parts = nativeEvaluate(expression.toByteArray(), degrees, exact, precision, milliseconds)
             .map { it.decodeToString() }
         return Answer(Status.entries[parts[0].toInt()], parts[1], parts[2], parts[3])
+    }
+
+    /** For [QalcBackend]. Like [evaluate], only call it from inside [post]. */
+    val solver = QalcBackend.Solver { expression, exact ->
+        val answer = evaluate(expression, exact = exact, precision = 20)
+        arrayOf(answer.status.ordinal.toString(), answer.result, answer.messages)
     }
 
     fun cancel() {

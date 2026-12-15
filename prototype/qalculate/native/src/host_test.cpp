@@ -42,6 +42,8 @@ void *run(void *argument) {
     int passed = 0;
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
+        // KalC's notation needs the Java translator; compare/run.sh covers it on the host.
+        if (line.find("\tkalc-") != std::string::npos) continue;
         std::vector<std::string> f;
         std::stringstream fields(line);
         for (std::string part; std::getline(fields, part, '\t');) f.push_back(part);

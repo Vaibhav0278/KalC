@@ -1,0 +1,18 @@
+# Where libqalculate, behind KalC's parser, does not match KalC's own engine. compare/run.sh fails
+# when this list changes. Kind, then expression (tab separated). README.md explains each group.
+refused	eig(C)
+refused	eig([2,1;1,2])
+refused	eig([0,−1;1,0])
+refused	eig([2,0,0;0,0,−1;0,1,0])
+ANSWERS WHAT KALC REFUSES	asin(10^1000)
+refused	eig([10^400,1;1,1])
+refused	eig([1E20,0;0,1E-10])
+refused	eig([1E20,0,0;0,1,0;0,0,1E-10])
+refused	eig([1E20,1;1,1E-10])
+refused	∫(sin(x)÷x,−1,1)
+ANSWERS WHAT KALC REFUSES	∫(e^(x^2))
+ANSWERS WHAT KALC REFUSES	∫(sin(x)÷x)
+DIFFERENT	cos(360×10^9+60)
+DIFFERENT	√(2)×√(2)−2
+refused	0^0
+refused	∫(cos(x)×e^(sin(x)))
